@@ -1,0 +1,10 @@
+{
+  "cards": [
+    {
+      "card_id": "FC-001",
+      "question": "What is photosynthesis?",
+      "answer": "the process by which green plants make food using sunlight"
+    }
+  ],
+  "note": "Clarified the question while keeping the answer grounded in page 1."
+}

@@ -1,0 +1,30 @@
+{
+  "version": "1.0",
+  "input": {
+    "max_characters": 50000,
+    "min_characters": 100,
+    "allowed_extensions": [
+      ".json",
+      ".txt",
+      ".md"
+    ],
+    "max_pages": 30
+  },
+  "generation": {
+    "max_cards": 30,
+    "max_answer_characters": 300,
+    "min_answer_characters": 3,
+    "duplicate_similarity": 0.82
+  },
+  "review": {
+    "statuses": [
+      "pending",
+      "approved",
+      "rejected"
+    ]
+  },
+  "storage": {
+    "decks_dir": "var/decks",
+    "failure_log": "var/logs/failures.jsonl"
+  }
+}
