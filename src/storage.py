@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import io
 import json
 import os
 import re
@@ -82,6 +83,33 @@ class DeckStore:
         validate_deck(deck)
         return deck
 
+    def load_deck_by_id(self, deck_id: str) -> dict:
+        """Load one saved deck by its validated identifier."""
+        return self.load_deck(self.decks_dir / f"{self._deck_id(deck_id)}.json")
+
+    def list_decks(self, limit: int = 20) -> list[dict]:
+        """Return summary metadata for saved decks, newest first."""
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+            raise StorageError("Limit must be a positive whole number.", field="limit")
+        if not self.decks_dir.exists():
+            return []
+        summaries: list[dict] = []
+        for path in self.decks_dir.glob("*.json"):
+            if not path.is_file():
+                continue
+            try:
+                deck = self.load_deck(path)
+            except StorageError:
+                continue
+            summaries.append(deck_summary(deck))
+        summaries.sort(key=lambda item: item.get("updated_at") or "", reverse=True)
+        return summaries[:limit]
+
+    def count_decks(self) -> int:
+        if not self.decks_dir.exists():
+            return 0
+        return sum(1 for path in self.decks_dir.glob("*.json") if path.is_file())
+
     def log_generation_failures(self, deck: dict) -> None:
         for candidate in deck.get("rejected_candidates", []):
             self._append(
@@ -158,6 +186,67 @@ class DeckStore:
         status: str = "approved",
         include_overrides: bool = False,
     ) -> Path:
+        cards = self._export_cards(
+            deck,
+            format_name=format_name,
+            status=status,
+            include_overrides=include_overrides,
+        )
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            if format_name == "csv":
+                target.write_text(
+                    self._csv_text(cards),
+                    encoding="utf-8",
+                    newline="",
+                )
+            elif format_name == "md":
+                target.write_text(
+                    self._markdown_text(deck, cards, status, include_overrides),
+                    encoding="utf-8",
+                )
+            else:
+                target.write_text(
+                    self._json_text(deck, cards, status, include_overrides),
+                    encoding="utf-8",
+                )
+        except OSError as exc:
+            raise ExportError(
+                f"Could not export {format_name.upper()}: {target.name}",
+                details=str(exc),
+            ) from None
+        return target
+
+    def render_export(
+        self,
+        deck: dict,
+        *,
+        format_name: str,
+        status: str = "approved",
+        include_overrides: bool = False,
+    ) -> str:
+        """Render an export to text without writing a file."""
+        cards = self._export_cards(
+            deck,
+            format_name=format_name,
+            status=status,
+            include_overrides=include_overrides,
+        )
+        if format_name == "csv":
+            return self._csv_text(cards)
+        if format_name == "md":
+            return self._markdown_text(deck, cards, status, include_overrides)
+        return self._json_text(deck, cards, status, include_overrides)
+
+    @staticmethod
+    def _export_cards(
+        deck: dict,
+        *,
+        format_name: str,
+        status: str,
+        include_overrides: bool,
+    ) -> list[dict]:
         if format_name not in {"csv", "md", "json"}:
             raise ExportError("Export format must be csv, md or json.", field="format")
         if status not in EXPORT_STATUSES:
@@ -171,50 +260,41 @@ class DeckStore:
                 f"No grounded cards with status '{status}' to export.",
                 field="status",
             )
-        target = Path(path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if format_name == "csv":
-            self._export_csv(cards, target)
-        elif format_name == "md":
-            self._export_markdown(deck, cards, target, status, include_overrides)
-        else:
-            self._export_json(deck, cards, target, status, include_overrides)
-        return target
+        return cards
 
-    def _export_csv(self, cards: list[dict], target: Path) -> None:
-        try:
-            with target.open("w", encoding="utf-8", newline="") as handle:
-                writer = csv.DictWriter(
-                    handle,
-                    fieldnames=[
-                        "card_id",
-                        "question",
-                        "answer",
-                        "page",
-                        "source_excerpt",
-                        "status",
-                        "override",
-                    ],
-                )
-                writer.writeheader()
-                for card in cards:
-                    writer.writerow({key: card.get(key, "") for key in writer.fieldnames})
-        except OSError as exc:
-            raise ExportError(f"Could not export CSV: {target.name}", details=str(exc)) from None
+    @staticmethod
+    def _csv_text(cards: list[dict]) -> str:
+        buffer = io.StringIO(newline="")
+        writer = csv.DictWriter(
+            buffer,
+            fieldnames=[
+                "card_id",
+                "question",
+                "answer",
+                "page",
+                "source_excerpt",
+                "status",
+                "override",
+            ],
+        )
+        writer.writeheader()
+        for card in cards:
+            writer.writerow({key: card.get(key, "") for key in writer.fieldnames})
+        return buffer.getvalue()
 
-    def _export_markdown(
-        self,
+    @staticmethod
+    def _markdown_text(
         deck: dict,
         cards: list[dict],
-        target: Path,
         status: str,
         include_overrides: bool,
-    ) -> None:
+    ) -> str:
+        lesson = deck.get("lesson", {})
         lines = [
-            f"# Flashcards: {deck.get('lesson', {}).get('title', 'Lesson')}",
+            f"# Flashcards: {lesson.get('title', 'Lesson')}",
             "",
             f"- Deck: `{deck.get('deck_id')}`",
-            f"- Subject: {deck.get('lesson', {}).get('subject', 'General')}",
+            f"- Subject: {lesson.get('subject', 'General')}",
             f"- Cards: {len(cards)}",
             f"- Status filter: {status}",
             f"- Overrides included: {'yes' if include_overrides else 'no'}",
@@ -241,19 +321,15 @@ class DeckStore:
                         "",
                     ]
                 )
-        try:
-            target.write_text("\n".join(lines), encoding="utf-8")
-        except OSError as exc:
-            raise ExportError(f"Could not export Markdown: {target.name}", details=str(exc)) from None
+        return "\n".join(lines)
 
-    def _export_json(
-        self,
+    @staticmethod
+    def _json_text(
         deck: dict,
         cards: list[dict],
-        target: Path,
         status: str,
         include_overrides: bool,
-    ) -> None:
+    ) -> str:
         payload = {
             "deck_id": deck.get("deck_id"),
             "lesson": deck.get("lesson"),
@@ -265,13 +341,7 @@ class DeckStore:
             },
             "cards": cards,
         }
-        try:
-            target.write_text(
-                json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
-                encoding="utf-8",
-            )
-        except OSError as exc:
-            raise ExportError(f"Could not export JSON: {target.name}", details=str(exc)) from None
+        return json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
 
     def _append(self, record: dict) -> None:
         self.failure_log.parent.mkdir(parents=True, exist_ok=True)
@@ -316,6 +386,34 @@ def select_cards(
             continue
         selected.append(card)
     return selected
+
+
+def deck_summary(deck: dict) -> dict:
+    """Build the compact deck record used by list endpoints."""
+    lesson = deck.get("lesson") if isinstance(deck.get("lesson"), dict) else {}
+    summary = deck.get("summary") if isinstance(deck.get("summary"), dict) else {}
+    review = (
+        deck.get("review_summary")
+        if isinstance(deck.get("review_summary"), dict)
+        else {}
+    )
+    cards = deck.get("cards") if isinstance(deck.get("cards"), list) else []
+    return {
+        "deck_id": deck.get("deck_id"),
+        "title": lesson.get("title"),
+        "subject": lesson.get("subject"),
+        "source": lesson.get("source"),
+        "page_count": lesson.get("page_count"),
+        "created_at": deck.get("created_at"),
+        "updated_at": deck.get("updated_at"),
+        "quality_status": deck.get("quality_status"),
+        "card_count": len(cards),
+        "review_summary": review,
+        "pages_covered": summary.get("pages_covered", []),
+        "candidate_count": summary.get("candidate_count", 0),
+        "rejected_count": summary.get("rejected_count", 0),
+        "duplicate_count": summary.get("duplicate_count", 0),
+    }
 
 
 def validate_deck(deck: dict) -> None:

@@ -28,6 +28,28 @@ def generate_deck(
     cfg = config or load_config()
     store = store or DeckStore.from_config(cfg)
     lesson = load_lesson_file(lesson_path, cfg)
+    return generate_deck_from_lesson(
+        lesson,
+        config=cfg,
+        store=store,
+        deck_path=deck_path,
+        deck_id=deck_id,
+        now=now,
+    )
+
+
+def generate_deck_from_lesson(
+    lesson: dict,
+    *,
+    config: dict | None = None,
+    store: DeckStore | None = None,
+    deck_path: str | Path | None = None,
+    deck_id: str | None = None,
+    now: datetime | None = None,
+) -> tuple[dict, Path]:
+    """Generate, save and log a deck from an already parsed lesson."""
+    cfg = config or load_config()
+    store = store or DeckStore.from_config(cfg)
     candidates = generate_candidates(lesson, cfg)
     deck = build_deck(lesson, candidates, cfg, deck_id=deck_id, now=now)
     path = store.save_deck(deck, deck_path)

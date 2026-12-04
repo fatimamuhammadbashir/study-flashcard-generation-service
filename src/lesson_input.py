@@ -44,18 +44,52 @@ def load_lesson_file(path: str | Path, config: dict) -> dict:
             details=f"byte {exc.start}",
         ) from None
 
-    if lesson_path.suffix.casefold() == ".json":
+    return parse_lesson_text(text, config, source=lesson_path.name)
+
+
+def parse_lesson_text(
+    text: str,
+    config: dict,
+    *,
+    source: str = "pasted-lesson.txt",
+    title: str | None = None,
+    subject: str | None = None,
+) -> dict:
+    """Parse pasted lesson text without touching the filesystem.
+
+    ``source`` controls how the text is interpreted: a ``.json`` source uses
+    the structured lesson format, while any other source is treated as
+    page-marked plain text. Optional title and subject values override the
+    values found in the source.
+    """
+    if not isinstance(text, str):
+        raise ValidationError("Lesson text must be a string.", field="lesson")
+    text = text.lstrip("\ufeff")
+    source_name = Path(source).name or "pasted-lesson.txt"
+    source_path = Path(source_name)
+
+    if source_path.suffix.casefold() == ".json":
         try:
             payload = json.loads(text)
         except json.JSONDecodeError as exc:
             raise ValidationError(
-                f"Lesson JSON is not valid: {lesson_path.name}",
+                f"Lesson JSON is not valid: {source_name}",
                 details=f"line {exc.lineno}, column {exc.colno}",
             ) from None
-        lesson = _lesson_from_json(payload, lesson_path, config)
+        lesson = _lesson_from_json(payload, source_path, config)
     else:
-        lesson = _lesson_from_text(text, lesson_path, config)
-    lesson["source"] = lesson_path.name
+        lesson = _lesson_from_text(text, source_path, config)
+
+    if title is not None:
+        if not isinstance(title, str) or not title.strip():
+            raise ValidationError("Lesson title must be a non-empty string.", field="title")
+        lesson["title"] = title.strip()
+    if subject is not None:
+        if not isinstance(subject, str) or not subject.strip():
+            raise ValidationError("Lesson subject must be a non-empty string.", field="subject")
+        lesson["subject"] = subject.strip()
+
+    lesson["source"] = source_name
     lesson["characters"] = sum(len(page["text"]) for page in lesson["pages"])
     lesson["word_count"] = word_count(lesson["full_text"])
     return lesson
