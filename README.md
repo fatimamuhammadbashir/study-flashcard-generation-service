@@ -14,8 +14,27 @@ This is the Project 4 FIP Beginner capstone. It uses only the Python standard li
 - **Teacher review** - approve, reject or edit a card; unsupported edits require an explicit override.
 - **Teacher export** - exports approved, grounded cards to CSV, Markdown or JSON with page references.
 - **Failure logging** - writes JSONL events for rejected candidates, duplicates and unsupported edit attempts without logging lesson text.
-- **Sample data, tests and demo** - includes five sample lessons, 141 automated tests and a runnable end-to-end demonstration.
+- **Sample data, tests and demo** - includes five sample lessons, 153 automated tests and a runnable end-to-end demonstration.
 
+## Live demo
+
+**Lesson Foundry:** https://fip-lesson-foundry.vercel.app
+
+The deployment is a static Vite build plus one Vercel Python function. Vercel functions use ephemeral `/tmp` storage, so decks and failure records on the live site may reset when a function instance recycles. Use the local browser server for persistent data.
+
+## Browser application (Lesson Foundry)
+
+The React client covers the lesson workshop, saved decks, card review, grounded export, failure log and method page. It has 40 Vitest tests.
+
+```bash
+cd frontend
+npm install
+npm run build
+cd ..
+python app.py serve-ui
+```
+
+Open `http://127.0.0.1:8000`. For frontend development, run `python app.py serve-ui` in one terminal and `npm run dev` in `frontend/` (port 5175); Vite proxies `/api` to port 8000.
 ## Quick Start
 
 Requires Python 3.10 or newer. The project was verified with Python 3.15.2.
@@ -282,7 +301,7 @@ Records contain deck id, candidate or card id, page, rule, reasons and timestamp
     pipeline.py                 # End-to-end generation, review and export
     cli.py                      # Command line interface
     errors.py                   # Typed application errors
-  tests/                        # 141 unittest tests
+  tests/                        # 153 unittest tests
   outputs/demo_transcript.md    # Captured demo output
 ```
 
@@ -306,7 +325,7 @@ The suite covers:
 - CLI success and error paths.
 - End-to-end pipeline generation, review and export.
 
-**Current result: 141 tests passed.**
+**Current result: 153 tests passed.**
 
 A final sample-data audit processed all five lessons: **30 accepted cards**, **1 rejected candidate**, **2 duplicates**, and **30/30 accepted cards grounded with page references**.
 
@@ -341,7 +360,7 @@ Failure logs are operational records, not content archives. They store ids and r
 - The generator is English-centric and rule-based; unusual sentence structures may produce no card or a lower-quality cloze prompt.
 - Grounding is lexical. It can reject a correct paraphrase and cannot detect a misleading question that quotes a true answer.
 - Duplicate detection is lexical and may miss semantic duplicates with different wording.
-- The project is a CLI prototype, not a multi-user web application. There is no authentication, database or LMS integration.
+- The project is a single-user browser and CLI prototype, not a multi-user platform. There is no authentication, database or LMS integration.
 - Lesson files are trusted local input after validation. There is no OCR or PDF extraction.
 - Teacher overrides require professional judgement and are excluded from default exports for that reason.
 - This is an educational capstone, not a high-stakes assessment system.

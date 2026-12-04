@@ -91,6 +91,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     failures.add_argument("--limit", type=int, default=20, help="Number of entries to show.")
 
+    serve_ui = subparsers.add_parser(
+        "serve-ui",
+        parents=[common],
+        help="Serve the built React application and its JSON API from one local port.",
+    )
+    serve_ui.add_argument("--host", default="127.0.0.1", help="Host to bind (default: 127.0.0.1).")
+    serve_ui.add_argument("--port", type=int, default=8000, help="Port to bind (default: 8000).")
+    serve_ui.add_argument(
+        "--static-dir",
+        default=None,
+        help="Override the frontend build directory (default: frontend/dist).",
+    )
+
     return parser
 
 
@@ -111,6 +124,21 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _dispatch(args: argparse.Namespace) -> int:
+    if args.command == "serve-ui":
+        from .service import build_service
+        from .web_server import run_web_server
+
+        service = build_service(
+            store_root=args.root,
+            config_path=args.config,
+        )
+        return run_web_server(
+            service,
+            host=args.host,
+            port=args.port,
+            static_dir=args.static_dir,
+        )
+
     config = load_config(args.config)
     store = DeckStore(args.root) if args.root else DeckStore.from_config(config)
 

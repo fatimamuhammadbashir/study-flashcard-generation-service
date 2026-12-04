@@ -1,0 +1,16 @@
+{
+  "framework": "vite",
+  "buildCommand": "npm --prefix frontend run build",
+  "installCommand": "npm --prefix frontend ci",
+  "outputDirectory": "frontend/dist",
+  "routes": [
+    { "src": "/api/(.*)", "dest": "/api/index" },
+    { "handle": "filesystem" },
+    { "src": "/(.*)", "dest": "/index.html" }
+  ],
+  "functions": {
+    "api/index.py": {
+      "includeFiles": "{src/**,data/**,config.json}"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+.git/
+.gitignore
+.venv/
+venv/
+env/
+var/
+outputs/
+frontend/node_modules/
+frontend/dist/
+**/__pycache__/
+*.pyc
+*.pyo
+.env
+.env.*
+*.pem
+*.key
+*.log
